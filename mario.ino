@@ -18,6 +18,10 @@ const unsigned char PROGMEM stickman_marche[]   = {0x3C,0x24,0x3C,0x18,0x3A,0x18
 const unsigned char PROGMEM stickman_saut[]     = {0x3C,0x24,0x3C,0x7E,0x18,0x24,0x42,0x81};
 const unsigned char* const SPRITES[3] = {stickman_fix, stickman_marche, stickman_saut};
 
+const unsigned char PROGMEM CACTUS[] = {0x18,0x18,0x58,0x5A,0x5A,0x7E,0x18,0x18};
+const int CACTUS_X[] = {56, 100};
+const int NB_CACTUS = sizeof(CACTUS_X) / sizeof(CACTUS_X[0]);
+
 enum Etat { JEU, GAME_OVER };
 Etat etat = JEU;
 int vies = 3;
@@ -50,8 +54,17 @@ void perdreVie() {
   else replacer();
 }
 
-void testerVie() {
-  if (x >= 120) perdreVie();
+bool touche(float ax, float ay, float bx, float by) {
+  return ax + 1 < bx + 7 && ax + 7 > bx + 1 && ay + 1 < by + 7 && ay + 7 > by + 1;
+}
+
+void verifierCollisions() {
+  for (int i = 0; i < NB_CACTUS; i++) {
+    if (touche(x, y, CACTUS_X[i], SOL_Y - 8)) {
+      perdreVie();
+      return;
+    }
+  }
 }
 
 void lireReseau() {
@@ -114,6 +127,9 @@ void dessiner() {
   ecran.print(vies > 1 ? " vies" : " vie");
 
   ecran.drawFastHLine(0, SOL_Y, 128, SSD1306_WHITE);
+  for (int i = 0; i < NB_CACTUS; i++) {
+    ecran.drawBitmap(CACTUS_X[i], SOL_Y - 8, CACTUS, 8, 8, SSD1306_WHITE);
+  }
   ecran.drawBitmap((int16_t)x, (int16_t)y, SPRITES[image], 8, 8, SSD1306_WHITE);
 
   if (etat == GAME_OVER) {
@@ -144,7 +160,7 @@ void loop() {
   lireReseau();
   if (etat == JEU) {
     moteur();
-    testerVie();
+    verifierCollisions();
   }
   dessiner();
 }
