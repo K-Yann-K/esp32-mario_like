@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "author": "mini-mario",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-s3-devkitc-1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "board-ssd1306", "id": "oled", "top": 80, "left": 200, "attrs": { "i2cAddress": "0x3c" } },
+    { "type": "wokwi-pushbutton", "id": "btnG", "top": 200, "left": 200, "attrs": { "color": "blue" } },
+    { "type": "wokwi-pushbutton", "id": "btnD", "top": 200, "left": 280, "attrs": { "color": "blue" } },
+    { "type": "wokwi-pushbutton", "id": "btnS", "top": 200, "left": 360, "attrs": { "color": "green" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "oled:GND", "esp:GND.1", "black", [] ],
+    [ "oled:VCC", "esp:3V3.1", "red", [] ],
+    [ "oled:SDA", "esp:15", "green", [] ],
+    [ "oled:SCL", "esp:18", "yellow", [] ],
+    [ "btnG:1.l", "esp:4", "blue", [] ],
+    [ "btnG:2.l", "esp:GND.1", "black", [] ],
+    [ "btnD:1.l", "esp:5", "blue", [] ],
+    [ "btnD:2.l", "esp:GND.1", "black", [] ],
+    [ "btnS:1.l", "esp:6", "green", [] ],
+    [ "btnS:2.l", "esp:GND.1", "black", [] ]
+  ],
+  "dependencies": {}
+}
