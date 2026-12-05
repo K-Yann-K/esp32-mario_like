@@ -22,7 +22,13 @@ const unsigned char PROGMEM CACTUS[] = {0x18,0x18,0x58,0x5A,0x5A,0x7E,0x18,0x18}
 const int CACTUS_X[] = {56, 100};
 const int NB_CACTUS = sizeof(CACTUS_X) / sizeof(CACTUS_X[0]);
 
-enum Etat { JEU, GAME_OVER };
+const unsigned char PROGMEM DRAPEAU[] = {
+  0x7C,0x7E,0x7C,0x78,0x70,0x40,0x40,0x40,
+  0x40,0x40,0x40,0x40,0x40,0x40,0x40,0xE0
+};
+const int FLAG_X = 120;
+
+enum Etat { JEU, GAME_OVER, VICTOIRE };
 Etat etat = JEU;
 int vies = 3;
 
@@ -65,6 +71,7 @@ void verifierCollisions() {
       return;
     }
   }
+  if (x + 8 >= FLAG_X + 2) etat = VICTOIRE;
 }
 
 void lireReseau() {
@@ -91,7 +98,7 @@ void lireReseau() {
       case 'D': droite = true;  break;
       case 'd': droite = false; break;
       case 'S':
-        if (etat == GAME_OVER) nouvellePartie();
+        if (etat != JEU) nouvellePartie();
         else sautDemande = true;
         break;
     }
@@ -130,13 +137,19 @@ void dessiner() {
   for (int i = 0; i < NB_CACTUS; i++) {
     ecran.drawBitmap(CACTUS_X[i], SOL_Y - 8, CACTUS, 8, 8, SSD1306_WHITE);
   }
+  ecran.drawBitmap(FLAG_X, SOL_Y - 16, DRAPEAU, 8, 16, SSD1306_WHITE);
   ecran.drawBitmap((int16_t)x, (int16_t)y, SPRITES[image], 8, 8, SSD1306_WHITE);
 
-  if (etat == GAME_OVER) {
+  if (etat != JEU) {
     ecran.fillRect(0, 20, 128, 40, SSD1306_BLACK);
     ecran.setTextSize(2);
-    ecran.setCursor(10, 24);
-    ecran.print("GAME OVER");
+    if (etat == GAME_OVER) {
+      ecran.setCursor(10, 24);
+      ecran.print("GAME OVER");
+    } else {
+      ecran.setCursor(8, 24);
+      ecran.print("VICTOIRE!");
+    }
     ecran.setTextSize(1);
     ecran.setCursor(14, 48);
     ecran.print("haut = rejouer");
