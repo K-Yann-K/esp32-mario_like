@@ -13,26 +13,32 @@ const float VIT_SAUT = -4.5;
 const float VIT_CHUTE_MAX = 6.0;
 const uint32_t PERIODE_FRAME = 33;
 
+const int LARGEUR_ECRAN = 128;
+const int LARGEUR_MONDE = 384;
+const int DECALAGE_CAMERA = 48;
+const int CAMERA_MAX = LARGEUR_MONDE - LARGEUR_ECRAN;
+
 const unsigned char PROGMEM stickman_fix[] = {0x3C,0x24,0x3C,0x18,0x5A,0x18,0x24,0x42};
 const unsigned char PROGMEM stickman_marche[]   = {0x3C,0x24,0x3C,0x18,0x3A,0x18,0x28,0x48};
 const unsigned char PROGMEM stickman_saut[]     = {0x3C,0x24,0x3C,0x7E,0x18,0x24,0x42,0x81};
 const unsigned char* const SPRITES[3] = {stickman_fix, stickman_marche, stickman_saut};
 
 const unsigned char PROGMEM CACTUS[] = {0x18,0x18,0x58,0x5A,0x5A,0x7E,0x18,0x18};
-const int CACTUS_X[] = {56, 100};
+const int CACTUS_X[] = {70, 114, 158, 202, 246, 290, 334};
 const int NB_CACTUS = sizeof(CACTUS_X) / sizeof(CACTUS_X[0]);
 
 const unsigned char PROGMEM DRAPEAU[] = {
   0x7C,0x7E,0x7C,0x78,0x70,0x40,0x40,0x40,
   0x40,0x40,0x40,0x40,0x40,0x40,0x40,0xE0
 };
-const int FLAG_X = 120;
+const int FLAG_X = 368;
 
 enum Etat { JEU, GAME_OVER, VICTOIRE };
 Etat etat = JEU;
 int vies = 3;
 
 float x = 10, y = SOL_Y - 8, vx = 0, vy = 0;
+int cam = 0;
 uint8_t image = 0;
 bool gauche = false, droite = false, sautDemande = false, auSol = true;
 uint32_t frame = 0, prochaine = 0;
@@ -42,10 +48,15 @@ WiFiServer serveur(5000);
 WiFiClient client;
 bool aUnClient = false;
 
+void majCamera() {
+  cam = constrain((int)x - DECALAGE_CAMERA, 0, CAMERA_MAX);
+}
+
 void replacer() {
   x = 10; y = SOL_Y - 8; vx = 0; vy = 0;
   auSol = true;
   sautDemande = false;
+  majCamera();
 }
 
 void nouvellePartie() {
@@ -109,7 +120,8 @@ void moteur() {
   vx = 0;
   if (gauche) vx -= VIT_MARCHE;
   if (droite) vx += VIT_MARCHE;
-  x = constrain(x + vx, 0, 120);
+  x = constrain(x + vx, 0, LARGEUR_MONDE - 8);
+  majCamera();
 
   if (sautDemande && auSol) { vy = VIT_SAUT; auSol = false; }
   sautDemande = false;
@@ -133,12 +145,24 @@ void dessiner() {
   ecran.print(vies);
   ecran.print(vies > 1 ? " vies" : " vie");
 
-  ecran.drawFastHLine(0, SOL_Y, 128, SSD1306_WHITE);
-  for (int i = 0; i < NB_CACTUS; i++) {
-    ecran.drawBitmap(CACTUS_X[i], SOL_Y - 8, CACTUS, 8, 8, SSD1306_WHITE);
+  ecran.drawFastHLine(0, SOL_Y, LARGEUR_ECRAN, SSD1306_WHITE);
+  for (int sx = (16 - cam % 16) % 16; sx < LARGEUR_ECRAN; sx += 16) {
+    ecran.drawFastHLine(sx, SOL_Y + 3, 3, SSD1306_WHITE);
   }
-  ecran.drawBitmap(FLAG_X, SOL_Y - 16, DRAPEAU, 8, 16, SSD1306_WHITE);
-  ecran.drawBitmap((int16_t)x, (int16_t)y, SPRITES[image], 8, 8, SSD1306_WHITE);
+
+  for (int i = 0; i < NB_CACTUS; i++) {
+    int sx = CACTUS_X[i] - cam;
+    if (sx > -8 && sx < LARGEUR_ECRAN) {
+      ecran.drawBitmap(sx, SOL_Y - 8, CACTUS, 8, 8, SSD1306_WHITE);
+    }
+  }
+
+  int fx = FLAG_X - cam;
+  if (fx > -8 && fx < LARGEUR_ECRAN) {
+    ecran.drawBitmap(fx, SOL_Y - 16, DRAPEAU, 8, 16, SSD1306_WHITE);
+  }
+
+  ecran.drawBitmap((int)x - cam, (int)y, SPRITES[image], 8, 8, SSD1306_WHITE);
 
   if (etat != JEU) {
     ecran.fillRect(0, 20, 128, 40, SSD1306_BLACK);
