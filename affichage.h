@@ -1,0 +1,127 @@
+#pragma once
+
+const unsigned char PROGMEM stickman_fix[] = {0x3C,0x24,0x3C,0x18,0x5A,0x18,0x24,0x42};
+const unsigned char PROGMEM stickman_marche[]   = {0x3C,0x24,0x3C,0x18,0x3A,0x18,0x28,0x48};
+const unsigned char PROGMEM stickman_saut[]     = {0x3C,0x24,0x3C,0x7E,0x18,0x24,0x42,0x81};
+const unsigned char* const SPRITES[3] = {stickman_fix, stickman_marche, stickman_saut};
+
+const unsigned char PROGMEM CACTUS[] = {0x18,0x18,0x58,0x5A,0x5A,0x7E,0x18,0x18};
+
+const unsigned char PROGMEM OISEAU_HAUT[] = {0x81,0xC3,0x66,0x3C,0x3C,0x18,0x00,0x00};
+const unsigned char PROGMEM OISEAU_BAS[]  = {0x00,0x18,0x3C,0x7E,0xE7,0xC3,0x81,0x00};
+
+const unsigned char PROGMEM PIECE_A[] = {0x3C,0x42,0x99,0x99,0x99,0x99,0x42,0x3C};
+const unsigned char PROGMEM PIECE_B[] = {0x18,0x24,0x5A,0x5A,0x5A,0x5A,0x24,0x18};
+
+const unsigned char PROGMEM DRAPEAU[] = {
+  0x7C,0x7E,0x7C,0x78,0x70,0x40,0x40,0x40,
+  0x40,0x40,0x40,0x40,0x40,0x40,0x40,0xE0
+};
+
+Adafruit_SSD1306 ecran(128, 64, &Wire, -1, 400000UL, 400000UL);
+
+void demarrerEcran() {
+  Wire.begin(15, 18);
+  ecran.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  ecran.setTextColor(SSD1306_WHITE);
+}
+
+void dessiner() {
+  if (etat == TRANSITION) {
+    ecran.clearDisplay();
+    ecran.setTextSize(2);
+    ecran.setCursor(22, 22);
+    ecran.print("MONDE ");
+    ecran.print(niveau);
+    ecran.setTextSize(1);
+    ecran.setCursor(10, 46);
+    ecran.print("ramasse les pieces");
+    ecran.display();
+    return;
+  }
+
+  ecran.clearDisplay();
+  ecran.setTextSize(1);
+  ecran.setCursor(2, 4);
+  ecran.print(vies);
+  ecran.print(vies > 1 ? " vies" : " vie");
+  ecran.setCursor(50, 4);
+  ecran.print("M");
+  ecran.print(niveau);
+  if (monde->nbPieces > 0) {
+    ecran.drawBitmap(84, 4, PIECE_A, 8, 8, SSD1306_WHITE);
+    ecran.setCursor(95, 4);
+    ecran.print(nbPrises);
+    ecran.print("/");
+    ecran.print(monde->nbPieces);
+  }
+
+  ecran.drawFastHLine(0, SOL_Y, LARGEUR_ECRAN, SSD1306_WHITE);
+  for (int sx = (16 - cam % 16) % 16; sx < LARGEUR_ECRAN; sx += 16) {
+    ecran.drawFastHLine(sx, SOL_Y + 3, 3, SSD1306_WHITE);
+  }
+
+  for (int i = 0; i < monde->nbCactus; i++) {
+    int sx = monde->cactusX[i] - cam;
+    if (sx > -8 && sx < LARGEUR_ECRAN) {
+      ecran.drawBitmap(sx, SOL_Y - 8, CACTUS, 8, 8, SSD1306_WHITE);
+    }
+  }
+
+  const unsigned char* imgPiece = ((frame / 8) % 2) ? PIECE_A : PIECE_B;
+  for (int i = 0; i < monde->nbPieces; i++) {
+    if (piecePrise[i]) continue;
+    int sx = monde->piecesX[i] - cam;
+    if (sx > -8 && sx < LARGEUR_ECRAN) {
+      ecran.drawBitmap(sx, monde->piecesY[i], imgPiece, 8, 8, SSD1306_WHITE);
+    }
+  }
+
+  for (int i = 0; i < MAX_OISEAUX; i++) {
+    const Oiseau &o = oiseaux[i];
+    if (!o.actif) continue;
+    int sx = (int)o.x - cam;
+    if (sx > -8 && sx < LARGEUR_ECRAN) {
+      bool ailesHaut = (o.type == 1) ? ((frame / 2) % 2) : ((frame / 8) % 2);
+      ecran.drawBitmap(sx, (int)o.y, ailesHaut ? OISEAU_HAUT : OISEAU_BAS, 8, 8, SSD1306_WHITE);
+    }
+  }
+
+  int fx = monde->flagX - cam;
+  if (fx > -8 && fx < LARGEUR_ECRAN) {
+    ecran.drawBitmap(fx, SOL_Y - 16, DRAPEAU, 8, 16, SSD1306_WHITE);
+  }
+
+  ecran.drawBitmap((int)x - cam, (int)y, SPRITES[image], 8, 8, SSD1306_WHITE);
+
+  if (etat == PAUSE) {
+    ecran.fillRect(0, 20, 128, 40, SSD1306_BLACK);
+    ecran.setTextSize(2);
+    ecran.setCursor(34, 24);
+    ecran.print("PAUSE");
+    ecran.setTextSize(1);
+    ecran.setCursor(13, 48);
+    ecran.print("echap = reprendre");
+  } else if (etat == GAME_OVER || etat == VICTOIRE) {
+    ecran.fillRect(0, 20, 128, 40, SSD1306_BLACK);
+    ecran.setTextSize(2);
+    if (etat == GAME_OVER) {
+      ecran.setCursor(10, 24);
+      ecran.print("GAME OVER");
+    } else {
+      ecran.setCursor(8, 24);
+      ecran.print("VICTOIRE!");
+    }
+    ecran.setTextSize(1);
+    if (etat == VICTOIRE && monde->nbPieces > 0) {
+      ecran.setCursor(34, 40);
+      ecran.print("pieces ");
+      ecran.print(nbPrises);
+      ecran.print("/");
+      ecran.print(monde->nbPieces);
+    }
+    ecran.setCursor(14, 50);
+    ecran.print("haut = rejouer");
+  }
+  ecran.display();
+}
