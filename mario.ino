@@ -41,7 +41,7 @@ const unsigned char PROGMEM DRAPEAU[] = {
 };
 const int FLAG_X = 368;
 
-enum Etat { JEU, GAME_OVER, VICTOIRE };
+enum Etat { JEU, PAUSE, GAME_OVER, VICTOIRE };
 Etat etat = JEU;
 int vies = 3;
 
@@ -151,31 +151,38 @@ void traiterLettre(char c) {
     case 'D': droite = true;  break;
     case 'd': droite = false; break;
     case 'S':
-      if (etat != JEU) nouvellePartie();
-      else sautDemande = true;
+      if (etat == JEU) sautDemande = true;
+      else if (etat != PAUSE) nouvellePartie();
+      break;
+    case 'P':
+      if (etat == JEU) etat = PAUSE;
+      else if (etat == PAUSE) etat = JEU;
       break;
   }
 }
 
 #if SIMULATION
 
-const int PIN_GAUCHE = 4, PIN_DROITE = 5, PIN_SAUT = 6;
-bool etatG = false, etatD = false, etatS = false;
+const int PIN_GAUCHE = 4, PIN_DROITE = 5, PIN_SAUT = 6, PIN_PAUSE = 7;
+bool etatG = false, etatD = false, etatS = false, etatP = false;
 
 void lireEntrees() {
   while (Serial.available()) traiterLettre((char)Serial.read());
   bool g = digitalRead(PIN_GAUCHE) == LOW;
   bool d = digitalRead(PIN_DROITE) == LOW;
   bool s = digitalRead(PIN_SAUT) == LOW;
+  bool p = digitalRead(PIN_PAUSE) == LOW;
   if (g != etatG) { etatG = g; traiterLettre(g ? 'G' : 'g'); }
   if (d != etatD) { etatD = d; traiterLettre(d ? 'D' : 'd'); }
   if (s && !etatS) traiterLettre('S');
+  if (p && !etatP) traiterLettre('P');
   etatS = s;
+  etatP = p;
 }
 
 #else
 
-const char* AP_SSID = "MarioESP";
+const char* AP_SSID = "ESPYann";
 WiFiServer serveur(5000);
 WiFiClient client;
 bool aUnClient = false;
@@ -260,7 +267,15 @@ void dessiner() {
 
   ecran.drawBitmap((int)x - cam, (int)y, SPRITES[image], 8, 8, SSD1306_WHITE);
 
-  if (etat != JEU) {
+  if (etat == PAUSE) {
+    ecran.fillRect(0, 20, 128, 40, SSD1306_BLACK);
+    ecran.setTextSize(2);
+    ecran.setCursor(34, 24);
+    ecran.print("PAUSE");
+    ecran.setTextSize(1);
+    ecran.setCursor(13, 48);
+    ecran.print("echap = reprendre");
+  } else if (etat != JEU) {
     ecran.fillRect(0, 20, 128, 40, SSD1306_BLACK);
     ecran.setTextSize(2);
     if (etat == GAME_OVER) {
@@ -286,6 +301,7 @@ void setup() {
   pinMode(PIN_GAUCHE, INPUT_PULLUP);
   pinMode(PIN_DROITE, INPUT_PULLUP);
   pinMode(PIN_SAUT, INPUT_PULLUP);
+  pinMode(PIN_PAUSE, INPUT_PULLUP);
 #else
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_SSID);
@@ -296,9 +312,9 @@ void setup() {
 void loop() {
   if (millis() < prochaine) return;
   prochaine = millis() + PERIODE_FRAME;
-  frame++;
   lireEntrees();
   if (etat == JEU) {
+    frame++;
     moteur();
     majOiseaux();
     verifierCollisions();

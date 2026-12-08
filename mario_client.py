@@ -7,6 +7,7 @@ TOUCHES = {
     keyboard.Key.left: "G",  "q": "G",
     keyboard.Key.right: "D", "d": "D",
     keyboard.Key.up: "S",    "z": "S",
+    keyboard.Key.esc: "P",   "p": "P"
 }
 
 s = socket.create_connection((IP, 5000), timeout=5)
