@@ -3,39 +3,20 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 
-const char* AP_SSID = "MarioESP";
+#include "config.h"
+#include "monde_1.h"
+#include "monde_2.h"
 
-const int SOL_Y = 56;
-const int PLAFOND = 16;
-const float VIT_MARCHE = 1.5;
-const float GRAVITE = 0.5;
-const float VIT_SAUT = -4.5;
-const float VIT_CHUTE_MAX = 6.0;
-const uint32_t PERIODE_FRAME = 33;
+const Monde* const mondes[NB_NIVEAUX] = {&MONDE_1, &MONDE_2};
 
-const int LARGEUR_ECRAN = 128;
-const int LARGEUR_MONDE = 384;
-const int DECALAGE_CAMERA = 48;
-const int CAMERA_MAX = LARGEUR_MONDE - LARGEUR_ECRAN;
-
-const unsigned char PROGMEM stickman_fix[] = {0x3C,0x24,0x3C,0x18,0x5A,0x18,0x24,0x42};
-const unsigned char PROGMEM stickman_marche[]   = {0x3C,0x24,0x3C,0x18,0x3A,0x18,0x28,0x48};
-const unsigned char PROGMEM stickman_saut[]     = {0x3C,0x24,0x3C,0x7E,0x18,0x24,0x42,0x81};
-const unsigned char* const SPRITES[3] = {stickman_fix, stickman_marche, stickman_saut};
-
-const unsigned char PROGMEM CACTUS[] = {0x18,0x18,0x58,0x5A,0x5A,0x7E,0x18,0x18};
-const int CACTUS_X[] = {70, 114, 158, 202, 246, 290, 334};
-const int NB_CACTUS = sizeof(CACTUS_X) / sizeof(CACTUS_X[0]);
-
-const unsigned char PROGMEM DRAPEAU[] = {
-  0x7C,0x7E,0x7C,0x78,0x70,0x40,0x40,0x40,
-  0x40,0x40,0x40,0x40,0x40,0x40,0x40,0xE0
-};
-const int FLAG_X = 368;
-
-enum Etat { JEU, GAME_OVER, VICTOIRE };
 Etat etat = JEU;
 int vies = 3;
+int niveau = 1;
+int compteurTransition = 0;
+
+const Monde* monde = &MONDE_1;
+bool piecePrise[MAX_PIECES];
+int nbPrises = 0;
 
 float x = 10, y = SOL_Y - 8, vx = 0, vy = 0;
 int cam = 0;
@@ -43,10 +24,9 @@ uint8_t image = 0;
 bool gauche = false, droite = false, sautDemande = false, auSol = true;
 uint32_t frame = 0, prochaine = 0;
 
-Adafruit_SSD1306 ecran(128, 64, &Wire, -1, 400000UL, 400000UL);
-WiFiServer serveur(5000);
-WiFiClient client;
-bool aUnClient = false;
+#include "oiseaux.h"
+#include "reseau.h"
+#include "affichage.h"
 
 void majCamera() {
   cam = constrain((int)x - DECALAGE_CAMERA, 0, CAMERA_MAX);
@@ -57,11 +37,20 @@ void replacer() {
   auSol = true;
   sautDemande = false;
   majCamera();
+  viderOiseaux();
+  for (int i = 0; i < MAX_PIECES; i++) piecePrise[i] = false;
+  nbPrises = 0;
+}
+
+void chargerNiveau(int n) {
+  niveau = n;
+  monde = mondes[n - 1];
+  replacer();
 }
 
 void nouvellePartie() {
   vies = 3;
-  replacer();
+  chargerNiveau(1);
   etat = JEU;
 }
 
@@ -76,43 +65,49 @@ bool touche(float ax, float ay, float bx, float by) {
 }
 
 void verifierCollisions() {
-  for (int i = 0; i < NB_CACTUS; i++) {
-    if (touche(x, y, CACTUS_X[i], SOL_Y - 8)) {
+  for (int i = 0; i < monde->nbCactus; i++) {
+    if (touche(x, y, monde->cactusX[i], SOL_Y - 8)) {
       perdreVie();
       return;
     }
   }
-  if (x + 8 >= FLAG_X + 2) etat = VICTOIRE;
+  for (int i = 0; i < MAX_OISEAUX; i++) {
+    if (oiseaux[i].actif && touche(x, y, oiseaux[i].x, oiseaux[i].y)) {
+      perdreVie();
+      return;
+    }
+  }
+  for (int i = 0; i < monde->nbPieces; i++) {
+    if (!piecePrise[i] && touche(x, y, monde->piecesX[i], monde->piecesY[i])) {
+      piecePrise[i] = true;
+      nbPrises++;
+    }
+  }
+  if (x + 8 >= monde->flagX + 2) {
+    if (niveau < NB_NIVEAUX) {
+      chargerNiveau(niveau + 1);
+      etat = TRANSITION;
+      compteurTransition = FRAMES_TRANSITION;
+    } else {
+      etat = VICTOIRE;
+    }
+  }
 }
 
-void lireReseau() {
-  bool connecte = client && client.connected();
-  if (!connecte) {
-    if (aUnClient) {
-      aUnClient = false;
-      client.stop();
-      gauche = droite = sautDemande = false;
-    }
-    WiFiClient nouveau = serveur.available();
-    if (nouveau) {
-      client = nouveau;
-      client.setNoDelay(true);
-      aUnClient = true;
-      client.println("MARIO pret");
-    }
-    return;
-  }
-  while (client.available()) {
-    switch ((char)client.read()) {
-      case 'G': gauche = true;  break;
-      case 'g': gauche = false; break;
-      case 'D': droite = true;  break;
-      case 'd': droite = false; break;
-      case 'S':
-        if (etat != JEU) nouvellePartie();
-        else sautDemande = true;
-        break;
-    }
+void traiterLettre(char c) {
+  switch (c) {
+    case 'G': gauche = true;  break;
+    case 'g': gauche = false; break;
+    case 'D': droite = true;  break;
+    case 'd': droite = false; break;
+    case 'S':
+      if (etat == JEU) sautDemande = true;
+      else if (etat == GAME_OVER || etat == VICTOIRE) nouvellePartie();
+      break;
+    case 'P':
+      if (etat == JEU) etat = PAUSE;
+      else if (etat == PAUSE) etat = JEU;
+      break;
   }
 }
 
@@ -138,65 +133,22 @@ void moteur() {
   else image = 0;
 }
 
-void dessiner() {
-  ecran.clearDisplay();
-  ecran.setTextSize(1);
-  ecran.setCursor(2, 4);
-  ecran.print(vies);
-  ecran.print(vies > 1 ? " vies" : " vie");
-
-  ecran.drawFastHLine(0, SOL_Y, LARGEUR_ECRAN, SSD1306_WHITE);
-  for (int sx = (16 - cam % 16) % 16; sx < LARGEUR_ECRAN; sx += 16) {
-    ecran.drawFastHLine(sx, SOL_Y + 3, 3, SSD1306_WHITE);
-  }
-
-  for (int i = 0; i < NB_CACTUS; i++) {
-    int sx = CACTUS_X[i] - cam;
-    if (sx > -8 && sx < LARGEUR_ECRAN) {
-      ecran.drawBitmap(sx, SOL_Y - 8, CACTUS, 8, 8, SSD1306_WHITE);
-    }
-  }
-
-  int fx = FLAG_X - cam;
-  if (fx > -8 && fx < LARGEUR_ECRAN) {
-    ecran.drawBitmap(fx, SOL_Y - 16, DRAPEAU, 8, 16, SSD1306_WHITE);
-  }
-
-  ecran.drawBitmap((int)x - cam, (int)y, SPRITES[image], 8, 8, SSD1306_WHITE);
-
-  if (etat != JEU) {
-    ecran.fillRect(0, 20, 128, 40, SSD1306_BLACK);
-    ecran.setTextSize(2);
-    if (etat == GAME_OVER) {
-      ecran.setCursor(10, 24);
-      ecran.print("GAME OVER");
-    } else {
-      ecran.setCursor(8, 24);
-      ecran.print("VICTOIRE!");
-    }
-    ecran.setTextSize(1);
-    ecran.setCursor(14, 48);
-    ecran.print("haut = rejouer");
-  }
-  ecran.display();
-}
-
 void setup() {
-  Wire.begin(15, 18);
-  ecran.begin(SSD1306_SWITCHCAPVCC, 0x3C);
-  ecran.setTextColor(SSD1306_WHITE);
-  WiFi.mode(WIFI_AP);
-  WiFi.softAP(AP_SSID);
-  serveur.begin();
+  demarrerEcran();
+  chargerNiveau(1);
+  demarrerReseau();
 }
 
 void loop() {
   if (millis() < prochaine) return;
   prochaine = millis() + PERIODE_FRAME;
-  frame++;
   lireReseau();
-  if (etat == JEU) {
+  if (etat == TRANSITION) {
+    if (--compteurTransition <= 0) etat = JEU;
+  } else if (etat == JEU) {
+    frame++;
     moteur();
+    majOiseaux();
     verifierCollisions();
   }
   dessiner();
