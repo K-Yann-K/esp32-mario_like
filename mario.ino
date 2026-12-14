@@ -6,6 +6,9 @@
 #include "config.h"
 #include "monde_1.h"
 #include "monde_2.h"
+#include "monde_3.h"
+
+const Monde* const mondes[NB_NIVEAUX] = {&MONDE_1, &MONDE_2, &MONDE_3};
 
 const Monde* const mondes[NB_NIVEAUX] = {&MONDE_1, &MONDE_2};
 
@@ -23,6 +26,9 @@ int cam = 0;
 uint8_t image = 0;
 bool gauche = false, droite = false, sautDemande = false, auSol = true;
 uint32_t frame = 0, prochaine = 0;
+bool sageVaincu = false;
+char saisie[MAX_SAISIE + 1] = "";
+int nbSaisie = 0;
 
 #include "oiseaux.h"
 #include "reseau.h"
@@ -60,6 +66,52 @@ void perdreVie() {
   else replacer();
 }
 
+bool reponseJuste() {
+  int debut = 0;
+  int fin = nbSaisie;
+  while (debut < fin && saisie[debut] == ' ') debut++;
+  while (fin > debut && saisie[fin - 1] == ' ') fin--;
+  for (int i = 0; i < monde->sage->nbReponses; i++) {
+    const char* r = monde->sage->reponses[i];
+    if ((int)strlen(r) == fin - debut && strncmp(saisie + debut, r, fin - debut) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void entrerEnigme() {
+  etat = ENIGME;
+  nbSaisie = 0;
+  saisie[0] = 0;
+  gauche = droite = sautDemande = false;
+  envoyerClient("MODE:TEXTE");
+}
+
+void validerReponse() {
+  if (reponseJuste()) {
+    sageVaincu = true;
+    etat = JEU;
+  } else {
+    perdreVie();
+    if (etat == ENIGME) etat = JEU;
+  }
+  envoyerClient("MODE:JEU");
+}
+
+void traiterTexte(char c) {
+  if (etat != ENIGME) return;
+  if (c == '\n' || c == '\r') { validerReponse(); return; }
+  if (c == '\b' || c == 127) {
+    if (nbSaisie > 0) saisie[--nbSaisie] = 0;
+    return;
+  }
+  if (c >= 32 && c < 127 && nbSaisie < MAX_SAISIE) {
+    saisie[nbSaisie++] = tolower(c);
+    saisie[nbSaisie] = 0;
+  }
+}
+
 bool touche(float ax, float ay, float bx, float by) {
   return ax + 1 < bx + 7 && ax + 7 > bx + 1 && ay + 1 < by + 7 && ay + 7 > by + 1;
 }
@@ -74,6 +126,13 @@ void verifierCollisions() {
   for (int i = 0; i < MAX_OISEAUX; i++) {
     if (oiseaux[i].actif && touche(x, y, oiseaux[i].x, oiseaux[i].y)) {
       perdreVie();
+      return;
+    }
+  }
+  if (monde->sage && !sageVaincu) {
+    int mx = monde->sage->x;
+    if (x + 7 > mx && x + 1 < mx + 8) {
+      entrerEnigme();
       return;
     }
   }

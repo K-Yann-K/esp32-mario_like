@@ -13,6 +13,8 @@ const unsigned char PROGMEM OISEAU_BAS[]  = {0x00,0x18,0x3C,0x7E,0xE7,0xC3,0x81,
 const unsigned char PROGMEM PIECE_A[] = {0x3C,0x42,0x99,0x99,0x99,0x99,0x42,0x3C};
 const unsigned char PROGMEM PIECE_B[] = {0x18,0x24,0x5A,0x5A,0x5A,0x5A,0x24,0x18};
 
+const unsigned char PROGMEM SAGE[] = {0x18,0x3C,0xFF,0x3C,0x7E,0x7E,0xFF,0xE7};
+
 const unsigned char PROGMEM DRAPEAU[] = {
   0x7C,0x7E,0x7C,0x78,0x70,0x40,0x40,0x40,
   0x40,0x40,0x40,0x40,0x40,0x40,0x40,0xE0
@@ -27,6 +29,23 @@ void demarrerEcran() {
 }
 
 void dessiner() {
+    if (etat == ENIGME) {
+    ecran.clearDisplay();
+    ecran.setTextSize(1);
+    ecran.setCursor(37, 4);
+    ecran.print("DEVINETTE");
+    for (int i = 0; i < monde->sage->nbLignes; i++) {
+      ecran.setCursor(0, 16 + 8 * i);
+      ecran.print(monde->sage->lignes[i]);
+    }
+    ecran.setCursor(0, 56);
+    ecran.print("> ");
+    ecran.print(saisie);
+    ecran.print((millis() / 500) % 2 ? "_" : " ");
+    ecran.display();
+    return;
+  }
+
   if (etat == TRANSITION) {
     ecran.clearDisplay();
     ecran.setTextSize(2);
@@ -34,8 +53,13 @@ void dessiner() {
     ecran.print("MONDE ");
     ecran.print(niveau);
     ecran.setTextSize(1);
-    ecran.setCursor(10, 46);
-    ecran.print("ramasse les pieces");
+    if (monde->nbPieces > 0) {
+      ecran.setCursor(10, 46);
+      ecran.print("ramasse les pieces");
+    } else if (monde->sage) {
+      ecran.setCursor(22, 46);
+      ecran.print("trouve le sage");
+    }
     ecran.display();
     return;
   }
@@ -65,6 +89,23 @@ void dessiner() {
     int sx = monde->cactusX[i] - cam;
     if (sx > -8 && sx < LARGEUR_ECRAN) {
       ecran.drawBitmap(sx, SOL_Y - 8, CACTUS, 8, 8, SSD1306_WHITE);
+    }
+  }
+  for (int i = 0; i < monde->nbPlat; i++) {
+    int sx = monde->platX[i] - cam;
+    if (sx > -monde->platL[i] && sx < LARGEUR_ECRAN) {
+      ecran.fillRect(sx, monde->platY[i], monde->platL[i], EPAISSEUR_PLAT, SSD1306_WHITE);
+    }
+  }
+
+  if (monde->sage && !sageVaincu) {
+    int sx = monde->sage->x - cam;
+    if (sx > -8 && sx < LARGEUR_ECRAN) {
+      ecran.drawRect(sx, PLAFOND, 8, SOL_Y - 8 - PLAFOND, SSD1306_WHITE);
+      for (int yy = PLAFOND + 4; yy < SOL_Y - 8; yy += 4) {
+        ecran.drawFastHLine(sx, yy, 8, SSD1306_WHITE);
+      }
+      ecran.drawBitmap(sx, SOL_Y - 8, SAGE, 8, 8, SSD1306_WHITE);
     }
   }
 
