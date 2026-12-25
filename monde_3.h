@@ -3,13 +3,19 @@
 const int M3_CACTUS[] = {70, 114, 158, 246, 290, 334};
 
 const char* const M3_ENIGME[] = {
-  "Lorsqu'on me connait,",
-  "on veut me partager.",
-  "Mais des lors, je ne",
-  "suis plus. Qui",
-  "suis-je ?"
+  "Qu'est-ce qui a des",
+  "dents, mais ne mord",
+  "jamais ?"
 };
-const char* const M3_REPONSES[] = {"secret", "un secret"};
+
+const Reponse M3_REPONSES[] = {
+  {"peigne",    ISSUE_BONNE},
+  {"un peigne", ISSUE_BONNE},
+  {"rateau",    ISSUE_TUYAU},
+  {"un rateau", ISSUE_TUYAU},
+  {"scie",      ISSUE_TUYAU},
+  {"une scie",  ISSUE_TUYAU}
+};
 
 const Sage M3_SAGE = {
   200,

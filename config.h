@@ -1,10 +1,18 @@
 #pragma once
 
+const uint8_t ISSUE_BONNE = 1;
+const uint8_t ISSUE_TUYAU = 2;
+
+struct Reponse {
+  const char* texte;
+  uint8_t issue;
+};
+
 struct Sage {
   int x;
   const char* const* lignes;
   int nbLignes;
-  const char* const* reponses;
+  const Reponse* reponses;
   int nbReponses;
 };
 

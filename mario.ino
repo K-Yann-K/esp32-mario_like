@@ -66,18 +66,18 @@ void perdreVie() {
   else replacer();
 }
 
-bool reponseJuste() {
+int issueReponse() {
   int debut = 0;
   int fin = nbSaisie;
   while (debut < fin && saisie[debut] == ' ') debut++;
   while (fin > debut && saisie[fin - 1] == ' ') fin--;
   for (int i = 0; i < monde->sage->nbReponses; i++) {
-    const char* r = monde->sage->reponses[i];
+    const char* r = monde->sage->reponses[i].texte;
     if ((int)strlen(r) == fin - debut && strncmp(saisie + debut, r, fin - debut) == 0) {
-      return true;
+      return monde->sage->reponses[i].issue;
     }
   }
-  return false;
+  return 0;
 }
 
 void entrerEnigme() {
@@ -89,12 +89,13 @@ void entrerEnigme() {
 }
 
 void validerReponse() {
-  if (reponseJuste()) {
-    sageVaincu = true;
-    etat = JEU;
-  } else {
+  int issue = issueReponse();
+  if (issue == 0) {
     perdreVie();
     if (etat == ENIGME) etat = JEU;
+  } else {
+    sageVaincu = true;
+    etat = JEU;
   }
   envoyerClient("MODE:JEU");
 }
