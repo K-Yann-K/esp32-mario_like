@@ -70,8 +70,13 @@ void dessiner() {
   ecran.print(vies);
   ecran.print(vies > 1 ? " vies" : " vie");
   ecran.setCursor(50, 4);
-  ecran.print("M");
-  ecran.print(niveau);
+  if (monde->secret) {
+    ecran.print("T");
+    ecran.print((chronoFrames * (int)PERIODE_FRAME + 999) / 1000);
+  } else {
+    ecran.print("M");
+    ecran.print(niveau);
+  }
   if (monde->nbPieces > 0) {
     ecran.drawBitmap(84, 4, PIECE_A, 8, 8, SSD1306_WHITE);
     ecran.setCursor(95, 4);

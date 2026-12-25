@@ -31,6 +31,8 @@ struct Monde {
   bool oiseauRapide;
   int flagX;
   const Sage* sage;
+  int chronoSec;
+  bool secret;
 };
 
 enum Etat { JEU, PAUSE, TRANSITION, ENIGME, GAME_OVER, VICTOIRE };

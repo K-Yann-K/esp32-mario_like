@@ -7,10 +7,13 @@
 #include "monde_1.h"
 #include "monde_2.h"
 #include "monde_3.h"
+#include "monde_secret.h"
 
 const Monde* const mondes[NB_NIVEAUX] = {&MONDE_1, &MONDE_2, &MONDE_3};
 
 const Monde* const mondes[NB_NIVEAUX] = {&MONDE_1, &MONDE_2};
+
+const Monde* const mondeSecret = &MONDE_SECRET;
 
 Etat etat = JEU;
 int vies = 3;
@@ -29,6 +32,7 @@ uint32_t frame = 0, prochaine = 0;
 bool sageVaincu = false;
 char saisie[MAX_SAISIE + 1] = "";
 int nbSaisie = 0;
+int chronoFrames = 0;
 
 #include "oiseaux.h"
 #include "reseau.h"
@@ -48,10 +52,21 @@ void replacer() {
   nbPrises = 0;
 }
 
-void chargerNiveau(int n) {
-  niveau = n;
-  monde = mondes[n - 1];
+void chargerMonde(const Monde* m, int numero) {
+  niveau = numero;
+  monde = m;
+  chronoFrames = m->chronoSec * 1000 / PERIODE_FRAME;
   replacer();
+}
+
+void chargerNiveau(int n) {
+  chargerMonde(mondes[n - 1], n);
+}
+
+void echecSecret() {
+  chargerNiveau(niveau);
+  etat = TRANSITION;
+  compteurTransition = FRAMES_TRANSITION;
 }
 
 void nouvellePartie() {
@@ -61,6 +76,7 @@ void nouvellePartie() {
 }
 
 void perdreVie() {
+  if (monde->secret) { echecSecret(); return; }
   vies--;
   if (vies <= 0) etat = GAME_OVER;
   else replacer();
@@ -144,7 +160,9 @@ void verifierCollisions() {
     }
   }
   if (x + 8 >= monde->flagX + 2) {
-    if (niveau < NB_NIVEAUX) {
+    if (monde->secret) {
+      etat = VICTOIRE;
+    } else if (niveau < NB_NIVEAUX) {
       chargerNiveau(niveau + 1);
       etat = TRANSITION;
       compteurTransition = FRAMES_TRANSITION;
@@ -210,6 +228,7 @@ void loop() {
     moteur();
     majOiseaux();
     verifierCollisions();
+    if (etat == JEU && monde->chronoSec > 0 && --chronoFrames <= 0) echecSecret();
   }
   dessiner();
 }
