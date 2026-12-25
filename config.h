@@ -56,3 +56,7 @@ const int MAX_SAISIE = 18;
 const int TUYAU_L = 16;
 const int TUYAU_H = 16;
 const int FRAMES_TRANSITION = 60;
+
+const int PAS_FRAMES = 10;
+const int SAUT_AVANT_FRAMES = 18;
+const int MAX_CMD = 16;

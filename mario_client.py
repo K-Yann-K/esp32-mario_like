@@ -8,6 +8,8 @@ DOSSIER_MODELE = "vosk-model-small-fr-0.22"
 VALIDATION_AUTO = True
 SAISIE_CLAVIER = False
 MAX_SAISIE = 18
+COMMANDES_VOCALES = {"droite": "R", "gauche": "L", "saute": "J"}
+GRAMMAIRE = json.dumps(list(COMMANDES_VOCALES) + ["[unk]"])
 
 TOUCHES = {
     keyboard.Key.left: "G",  "q": "G",
@@ -21,7 +23,7 @@ s.settimeout(None)
 s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
 verrou = threading.Lock()
 appuyees = set()
-mode_texte = False
+mode = "JEU"
 
 def envoyer(octets):
     with verrou:
@@ -50,8 +52,12 @@ def envoyer_texte(key):
             envoyer(("~" + c).encode())
 
 def on_press(key):
-    if mode_texte:
+    if mode == "TEXTE":
         envoyer_texte(key)
+        return
+    if mode == "COMMANDES":
+        if key == keyboard.Key.esc:
+            envoyer(b"P")
         return
     k = cle(key)
     l = TOUCHES.get(k)
@@ -63,7 +69,7 @@ def on_press(key):
         envoyer(l.encode())
 
 def on_release(key):
-    if mode_texte:
+    if mode != "JEU":
         return
     k = cle(key)
     l = TOUCHES.get(k)
@@ -86,6 +92,13 @@ def saisir(texte):
     if VALIDATION_AUTO:
         envoyer(b"~\n")
 
+def commandes(texte):
+    lettres = [COMMANDES_VOCALES[m] for m in texte.split() if m in COMMANDES_VOCALES]
+    if lettres:
+        print(f"[commandes : {' '.join(texte.split())}]")
+        for l in lettres:
+            envoyer(l.encode())
+
 audio = queue.Queue()
 
 def rappel_audio(indata, frames, temps, statut):
@@ -94,24 +107,26 @@ def rappel_audio(indata, frames, temps, statut):
 def ecoute_voix():
     SetLogLevel(-1)
     modele = Model(DOSSIER_MODELE)
-    rec = KaldiRecognizer(modele, 16000)
+    rec_libre = KaldiRecognizer(modele, 16000)
+    rec_cmd = KaldiRecognizer(modele, 16000, GRAMMAIRE)
     print("[micro prêt]")
-    etait_texte = False
+    precedent = "JEU"
     with sd.RawInputStream(samplerate=16000, blocksize=8000, dtype="int16",
                            channels=1, callback=rappel_audio):
         while True:
             data = audio.get()
-            if not mode_texte:
-                etait_texte = False
-                continue
-            if not etait_texte:
-                rec.Reset()
-                etait_texte = True
-            if rec.AcceptWaveform(data):
-                texte = normaliser(json.loads(rec.Result()).get("text", ""))
+            courant = mode
+            if courant != precedent:
+                rec_libre.Reset()
+                rec_cmd.Reset()
+                precedent = courant
+            if courant == "TEXTE" and rec_libre.AcceptWaveform(data):
+                texte = normaliser(json.loads(rec_libre.Result()).get("text", ""))
                 if texte:
                     print(f"[entendu : {texte}]")
                     saisir(texte)
+            elif courant == "COMMANDES" and rec_cmd.AcceptWaveform(data):
+                commandes(json.loads(rec_cmd.Result()).get("text", ""))
 
 threading.Thread(target=ecoute_voix, daemon=True).start()
 keyboard.Listener(on_press=on_press, on_release=on_release).start()
@@ -127,14 +142,10 @@ try:
         while "\n" in tampon:
             ligne, tampon = tampon.split("\n", 1)
             ligne = ligne.strip()
-            if ligne == "MODE:TEXTE":
-                mode_texte = True
+            if ligne in ("MODE:TEXTE", "MODE:COMMANDES", "MODE:JEU"):
+                mode = ligne.split(":")[1]
                 appuyees.clear()
-                print("[devinette : dis ta réponse à voix haute]")
-            elif ligne == "MODE:JEU":
-                mode_texte = False
-                appuyees.clear()
-                print("[retour au jeu]")
+                print(f"[mode {mode.lower()}]")
             elif ligne:
                 print(ligne)
 except KeyboardInterrupt:

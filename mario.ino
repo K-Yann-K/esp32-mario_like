@@ -35,6 +35,11 @@ int nbSaisie = 0;
 int chronoFrames = 0;
 bool tuyauActif = false;
 int tuyauX = 0;
+int pasRestant = 0;
+int pasDir = 0;
+char fileCmd[MAX_CMD];
+int nbCmd = 0;
+const char* dernierMode = nullptr;
 
 #include "oiseaux.h"
 #include "reseau.h"
@@ -53,6 +58,8 @@ void replacer() {
   for (int i = 0; i < MAX_PIECES; i++) piecePrise[i] = false;
   nbPrises = 0;
   tuyauActif = false;
+  pasRestant = 0;
+  nbCmd = 0;
 }
 
 void chargerMonde(const Monde* m, int numero) {
@@ -110,7 +117,6 @@ void entrerEnigme() {
   nbSaisie = 0;
   saisie[0] = 0;
   gauche = droite = sautDemande = false;
-  envoyerClient("MODE:TEXTE");
 }
 
 void validerReponse() {
@@ -128,7 +134,6 @@ void validerReponse() {
       majCamera();
     }
   }
-  envoyerClient("MODE:JEU");
 }
 
 void traiterTexte(char c) {
@@ -192,6 +197,7 @@ void verifierCollisions() {
 }
 
 void traiterLettre(char c) {
+  if (monde->secret && etat == JEU && strchr("GgDdS", c)) return;
   switch (c) {
     case 'G': gauche = true;  break;
     case 'g': gauche = false; break;
@@ -205,13 +211,38 @@ void traiterLettre(char c) {
       if (etat == JEU) etat = PAUSE;
       else if (etat == PAUSE) etat = JEU;
       break;
+    case 'R':
+    case 'L':
+    case 'J':
+      if (etat == JEU && monde->secret && nbCmd < MAX_CMD) fileCmd[nbCmd++] = c;
+      break;
   }
+}
+
+void lancerCommande() {
+  if (pasRestant > 0 || !auSol || nbCmd == 0) return;
+  char c = fileCmd[0];
+  for (int i = 1; i < nbCmd; i++) fileCmd[i - 1] = fileCmd[i];
+  nbCmd--;
+  if (c == 'R')      { pasDir = 1;  pasRestant = PAS_FRAMES; }
+  else if (c == 'L') { pasDir = -1; pasRestant = PAS_FRAMES; }
+  else if (c == 'J') { pasDir = 1;  pasRestant = SAUT_AVANT_FRAMES; sautDemande = true; }
+}
+
+const char* calculerMode() {
+  if (etat == ENIGME) return "MODE:TEXTE";
+  if (monde->secret && (etat == JEU || etat == PAUSE || etat == TRANSITION)) {
+    return "MODE:COMMANDES";
+  }
+  return "MODE:JEU";
 }
 
 void moteur() {
   vx = 0;
   if (gauche) vx -= VIT_MARCHE;
   if (droite) vx += VIT_MARCHE;
+  if (monde->secret) lancerCommande();
+  if (pasRestant > 0) { vx += pasDir * VIT_MARCHE; pasRestant--; }
   x = constrain(x + vx, 0, LARGEUR_MONDE - 8);
   majCamera();
 
@@ -240,6 +271,11 @@ void loop() {
   if (millis() < prochaine) return;
   prochaine = millis() + PERIODE_FRAME;
   lireReseau();
+  const char* mode = calculerMode();
+  if (mode != dernierMode) {
+    dernierMode = mode;
+    envoyerClient(mode);
+  }
   if (etat == TRANSITION) {
     if (--compteurTransition <= 0) etat = JEU;
   } else if (etat == JEU) {

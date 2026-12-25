@@ -36,7 +36,7 @@ void lireReseau() {
       client.setNoDelay(true);
       aUnClient = true;
       client.println("MARIO pret");
-      if (etat == ENIGME) client.println("MODE:TEXTE");
+      dernierMode = nullptr;
     }
     return;
   }
