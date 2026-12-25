@@ -20,6 +20,13 @@ const unsigned char PROGMEM DRAPEAU[] = {
   0x40,0x40,0x40,0x40,0x40,0x40,0x40,0xE0
 };
 
+const unsigned char PROGMEM TUYAU[] = {
+  0xFF,0xFF, 0x80,0x01, 0x80,0x01, 0xFF,0xFF,
+  0x20,0x04, 0x20,0x04, 0x20,0x04, 0x20,0x04,
+  0x20,0x04, 0x20,0x04, 0x20,0x04, 0x20,0x04,
+  0x20,0x04, 0x20,0x04, 0x20,0x04, 0x20,0x04
+};
+
 Adafruit_SSD1306 ecran(128, 64, &Wire, -1, 400000UL, 400000UL);
 
 void demarrerEcran() {
@@ -49,11 +56,22 @@ void dessiner() {
   if (etat == TRANSITION) {
     ecran.clearDisplay();
     ecran.setTextSize(2);
-    ecran.setCursor(22, 22);
-    ecran.print("MONDE ");
-    ecran.print(niveau);
+    if (monde->secret) {
+      ecran.setCursor(28, 22);
+      ecran.print("SECRET");
+    } else {
+      ecran.setCursor(22, 22);
+      ecran.print("MONDE ");
+      ecran.print(niveau);
+    }
     ecran.setTextSize(1);
-    if (monde->nbPieces > 0) {
+    if (monde->secret) {
+      ecran.setCursor(25, 42);
+      ecran.print(monde->chronoSec);
+      ecran.print(" secondes !");
+      ecran.setCursor(7, 52);
+      ecran.print("droite gauche saute");
+    } else if (monde->nbPieces > 0) {
       ecran.setCursor(10, 46);
       ecran.print("ramasse les pieces");
     } else if (monde->sage) {
@@ -111,6 +129,13 @@ void dessiner() {
         ecran.drawFastHLine(sx, yy, 8, SSD1306_WHITE);
       }
       ecran.drawBitmap(sx, SOL_Y - 8, SAGE, 8, 8, SSD1306_WHITE);
+    }
+  }
+
+  if (tuyauActif) {
+    int sx = tuyauX - cam;
+    if (sx > -TUYAU_L && sx < LARGEUR_ECRAN) {
+      ecran.drawBitmap(sx, SOL_Y - TUYAU_H, TUYAU, TUYAU_L, TUYAU_H, SSD1306_WHITE);
     }
   }
 

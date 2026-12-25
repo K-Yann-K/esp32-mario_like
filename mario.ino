@@ -33,6 +33,8 @@ bool sageVaincu = false;
 char saisie[MAX_SAISIE + 1] = "";
 int nbSaisie = 0;
 int chronoFrames = 0;
+bool tuyauActif = false;
+int tuyauX = 0;
 
 #include "oiseaux.h"
 #include "reseau.h"
@@ -50,6 +52,7 @@ void replacer() {
   viderOiseaux();
   for (int i = 0; i < MAX_PIECES; i++) piecePrise[i] = false;
   nbPrises = 0;
+  tuyauActif = false;
 }
 
 void chargerMonde(const Monde* m, int numero) {
@@ -65,6 +68,12 @@ void chargerNiveau(int n) {
 
 void echecSecret() {
   chargerNiveau(niveau);
+  etat = TRANSITION;
+  compteurTransition = FRAMES_TRANSITION;
+}
+
+void entrerSecret() {
+  chargerMonde(mondeSecret, niveau);
   etat = TRANSITION;
   compteurTransition = FRAMES_TRANSITION;
 }
@@ -112,6 +121,12 @@ void validerReponse() {
   } else {
     sageVaincu = true;
     etat = JEU;
+    if (issue == ISSUE_TUYAU) {
+      tuyauX = monde->sage->x - 4;
+      tuyauActif = true;
+      x = tuyauX - 12;
+      majCamera();
+    }
   }
   envoyerClient("MODE:JEU");
 }
@@ -152,6 +167,10 @@ void verifierCollisions() {
       entrerEnigme();
       return;
     }
+  }
+  if (tuyauActif && x + 7 > tuyauX && x + 1 < tuyauX + TUYAU_L && y + 8 > SOL_Y - TUYAU_H + 2) {
+    entrerSecret();
+    return;
   }
   for (int i = 0; i < monde->nbPieces; i++) {
     if (!piecePrise[i] && touche(x, y, monde->piecesX[i], monde->piecesY[i])) {

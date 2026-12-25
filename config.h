@@ -53,4 +53,6 @@ const int NB_NIVEAUX = 3;
 const int MAX_OISEAUX = 4;
 const int MAX_PIECES = 12;
 const int MAX_SAISIE = 18;
+const int TUYAU_L = 16;
+const int TUYAU_H = 16;
 const int FRAMES_TRANSITION = 60;
