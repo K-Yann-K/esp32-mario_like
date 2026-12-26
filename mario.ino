@@ -7,10 +7,13 @@
 #include "monde_1.h"
 #include "monde_2.h"
 #include "monde_3.h"
+#include "monde_secret.h"
 
 const Monde* const mondes[NB_NIVEAUX] = {&MONDE_1, &MONDE_2, &MONDE_3};
 
 const Monde* const mondes[NB_NIVEAUX] = {&MONDE_1, &MONDE_2};
+
+const Monde* const mondeSecret = &MONDE_SECRET;
 
 Etat etat = JEU;
 int vies = 3;
@@ -29,6 +32,14 @@ uint32_t frame = 0, prochaine = 0;
 bool sageVaincu = false;
 char saisie[MAX_SAISIE + 1] = "";
 int nbSaisie = 0;
+int chronoFrames = 0;
+bool tuyauActif = false;
+int tuyauX = 0;
+int pasRestant = 0;
+int pasDir = 0;
+char fileCmd[MAX_CMD];
+int nbCmd = 0;
+const char* dernierMode = nullptr;
 
 #include "oiseaux.h"
 #include "reseau.h"
@@ -46,12 +57,32 @@ void replacer() {
   viderOiseaux();
   for (int i = 0; i < MAX_PIECES; i++) piecePrise[i] = false;
   nbPrises = 0;
+  tuyauActif = false;
+  pasRestant = 0;
+  nbCmd = 0;
+}
+
+void chargerMonde(const Monde* m, int numero) {
+  niveau = numero;
+  monde = m;
+  chronoFrames = m->chronoSec * 1000 / PERIODE_FRAME;
+  replacer();
 }
 
 void chargerNiveau(int n) {
-  niveau = n;
-  monde = mondes[n - 1];
-  replacer();
+  chargerMonde(mondes[n - 1], n);
+}
+
+void echecSecret() {
+  chargerNiveau(niveau);
+  etat = TRANSITION;
+  compteurTransition = FRAMES_TRANSITION;
+}
+
+void entrerSecret() {
+  chargerMonde(mondeSecret, niveau);
+  etat = TRANSITION;
+  compteurTransition = FRAMES_TRANSITION;
 }
 
 void nouvellePartie() {
@@ -61,23 +92,24 @@ void nouvellePartie() {
 }
 
 void perdreVie() {
+  if (monde->secret) { echecSecret(); return; }
   vies--;
   if (vies <= 0) etat = GAME_OVER;
   else replacer();
 }
 
-bool reponseJuste() {
+int issueReponse() {
   int debut = 0;
   int fin = nbSaisie;
   while (debut < fin && saisie[debut] == ' ') debut++;
   while (fin > debut && saisie[fin - 1] == ' ') fin--;
   for (int i = 0; i < monde->sage->nbReponses; i++) {
-    const char* r = monde->sage->reponses[i];
+    const char* r = monde->sage->reponses[i].texte;
     if ((int)strlen(r) == fin - debut && strncmp(saisie + debut, r, fin - debut) == 0) {
-      return true;
+      return monde->sage->reponses[i].issue;
     }
   }
-  return false;
+  return 0;
 }
 
 void entrerEnigme() {
@@ -85,18 +117,23 @@ void entrerEnigme() {
   nbSaisie = 0;
   saisie[0] = 0;
   gauche = droite = sautDemande = false;
-  envoyerClient("MODE:TEXTE");
 }
 
 void validerReponse() {
-  if (reponseJuste()) {
-    sageVaincu = true;
-    etat = JEU;
-  } else {
+  int issue = issueReponse();
+  if (issue == 0) {
     perdreVie();
     if (etat == ENIGME) etat = JEU;
+  } else {
+    sageVaincu = true;
+    etat = JEU;
+    if (issue == ISSUE_TUYAU) {
+      tuyauX = monde->sage->x - 4;
+      tuyauActif = true;
+      x = tuyauX - 12;
+      majCamera();
+    }
   }
-  envoyerClient("MODE:JEU");
 }
 
 void traiterTexte(char c) {
@@ -136,6 +173,10 @@ void verifierCollisions() {
       return;
     }
   }
+  if (tuyauActif && x + 7 > tuyauX && x + 1 < tuyauX + TUYAU_L && y + 8 > SOL_Y - TUYAU_H + 2) {
+    entrerSecret();
+    return;
+  }
   for (int i = 0; i < monde->nbPieces; i++) {
     if (!piecePrise[i] && touche(x, y, monde->piecesX[i], monde->piecesY[i])) {
       piecePrise[i] = true;
@@ -143,7 +184,9 @@ void verifierCollisions() {
     }
   }
   if (x + 8 >= monde->flagX + 2) {
-    if (niveau < NB_NIVEAUX) {
+    if (monde->secret) {
+      etat = VICTOIRE;
+    } else if (niveau < NB_NIVEAUX) {
       chargerNiveau(niveau + 1);
       etat = TRANSITION;
       compteurTransition = FRAMES_TRANSITION;
@@ -154,6 +197,7 @@ void verifierCollisions() {
 }
 
 void traiterLettre(char c) {
+  if (monde->secret && etat == JEU && strchr("GgDdS", c)) return;
   switch (c) {
     case 'G': gauche = true;  break;
     case 'g': gauche = false; break;
@@ -167,13 +211,38 @@ void traiterLettre(char c) {
       if (etat == JEU) etat = PAUSE;
       else if (etat == PAUSE) etat = JEU;
       break;
+    case 'R':
+    case 'L':
+    case 'J':
+      if (etat == JEU && monde->secret && nbCmd < MAX_CMD) fileCmd[nbCmd++] = c;
+      break;
   }
+}
+
+void lancerCommande() {
+  if (pasRestant > 0 || !auSol || nbCmd == 0) return;
+  char c = fileCmd[0];
+  for (int i = 1; i < nbCmd; i++) fileCmd[i - 1] = fileCmd[i];
+  nbCmd--;
+  if (c == 'R')      { pasDir = 1;  pasRestant = PAS_FRAMES; }
+  else if (c == 'L') { pasDir = -1; pasRestant = PAS_FRAMES; }
+  else if (c == 'J') { pasDir = 1;  pasRestant = SAUT_AVANT_FRAMES; sautDemande = true; }
+}
+
+const char* calculerMode() {
+  if (etat == ENIGME) return "MODE:TEXTE";
+  if (monde->secret && (etat == JEU || etat == PAUSE || etat == TRANSITION)) {
+    return "MODE:COMMANDES";
+  }
+  return "MODE:JEU";
 }
 
 void moteur() {
   vx = 0;
   if (gauche) vx -= VIT_MARCHE;
   if (droite) vx += VIT_MARCHE;
+  if (monde->secret) lancerCommande();
+  if (pasRestant > 0) { vx += pasDir * VIT_MARCHE; pasRestant--; }
   x = constrain(x + vx, 0, LARGEUR_MONDE - 8);
   majCamera();
 
@@ -202,6 +271,11 @@ void loop() {
   if (millis() < prochaine) return;
   prochaine = millis() + PERIODE_FRAME;
   lireReseau();
+  const char* mode = calculerMode();
+  if (mode != dernierMode) {
+    dernierMode = mode;
+    envoyerClient(mode);
+  }
   if (etat == TRANSITION) {
     if (--compteurTransition <= 0) etat = JEU;
   } else if (etat == JEU) {
@@ -209,6 +283,7 @@ void loop() {
     moteur();
     majOiseaux();
     verifierCollisions();
+    if (etat == JEU && monde->chronoSec > 0 && --chronoFrames <= 0) echecSecret();
   }
   dessiner();
 }
